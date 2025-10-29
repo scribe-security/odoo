@@ -143,6 +143,56 @@ No tests cover user-requested deletion of personal data or end-to-end verificati
 5. **Publish documentation** on data retention and deletion procedures (`GDPR.md` or `docs/PRIVACY.md`).
 6. **Create automated tests** to simulate a full data erasure flow and verify no residual personal data remains.
 
+7. **Example Code Fix**: A minimal implementation of a user-triggered GDPR data erasure endpoint
+   and corresponding model method is provided below.
+
+### Suggested Code Implementation
+
+```python
+# my_module/controllers/gdpr_controller.py
+from odoo import http
+from odoo.http import request
+
+class GDPRController(http.Controller):
+    @http.route('/gdpr/data_erasure/<int:partner_id>', type='json', auth='user', methods=['DELETE'])
+    def data_erasure(self, partner_id, **kwargs):
+        partner = request.env['res.partner'].sudo().browse(partner_id)
+        if not partner.exists():
+            return {'error': 'Partner not found'}
+        partner.clear_personal_data()
+        request.env['ir.logging'].sudo().create({
+            'name': 'GDPR Data Erasure',
+            'type': 'server',
+            'dbname': request.env.cr.dbname,
+            'message': f'GDPR erasure requested for partner {partner_id}',
+            'level': 'INFO',
+        })
+        return {'status': 'success'}
+
+# my_module/models/res_partner.py
+from odoo import models, fields
+
+class ResPartner(models.Model):
+    _inherit = 'res.partner'
+
+    def clear_personal_data(self):
+        self.write({
+            'name': False,
+            'email': False,
+            'phone': False,
+            'street': False,
+            'city': False,
+            'zip': False,
+            'state_id': False,
+            'country_id': False,
+        })
+        # Remove attachments linked to this partner
+        self.env['ir.attachment'].search([
+            ('res_model', '=', self._name),
+            ('res_id', 'in', self.ids),
+        ]).unlink()
+```
+
 ---
 
 *Report generated based on `compliance/gdpr/requirements/standard_req__data_deletion.md` analysis.*
